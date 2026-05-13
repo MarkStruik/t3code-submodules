@@ -31,6 +31,16 @@ export interface VcsDiffCheckpointsInput {
   readonly ignoreWhitespace: boolean;
 }
 
+export interface VcsSubmoduleDiffEntry {
+  readonly submodulePath: string;
+  readonly diff: string;
+}
+
+export interface VcsDiffCheckpointsResult {
+  readonly diff: string;
+  readonly submoduleDiffs: readonly VcsSubmoduleDiffEntry[];
+}
+
 export interface VcsDeleteCheckpointRefsInput {
   readonly cwd: string;
   readonly checkpointRefs: ReadonlyArray<CheckpointRef>;
@@ -44,7 +54,9 @@ export interface VcsCheckpointOps {
   readonly restoreCheckpoint: (
     input: VcsRestoreCheckpointInput,
   ) => Effect.Effect<boolean, VcsError>;
-  readonly diffCheckpoints: (input: VcsDiffCheckpointsInput) => Effect.Effect<string, VcsError>;
+  readonly diffCheckpoints: (
+    input: VcsDiffCheckpointsInput,
+  ) => Effect.Effect<VcsDiffCheckpointsResult, VcsError>;
   readonly deleteCheckpointRefs: (
     input: VcsDeleteCheckpointRefsInput,
   ) => Effect.Effect<void, VcsError>;

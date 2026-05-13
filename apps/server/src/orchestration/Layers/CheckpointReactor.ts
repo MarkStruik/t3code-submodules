@@ -246,8 +246,8 @@ const make = Effect.gen(function* () {
         ignoreWhitespace: false,
       })
       .pipe(
-        Effect.map((diff) =>
-          parseTurnDiffFilesFromUnifiedDiff(diff).map((file) => ({
+        Effect.map((diffResult) =>
+          parseTurnDiffFilesFromUnifiedDiff(diffResult.diff).map((file) => ({
             path: file.path,
             kind: "modified" as const,
             additions: file.additions,

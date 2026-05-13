@@ -67,7 +67,7 @@ describe("CheckpointDiffQueryLive", () => {
             cwd,
             ignoreWhitespace,
           });
-          return "full thread diff patch";
+          return { diff: "full thread diff patch", submoduleDiffs: [] };
         }),
       deleteCheckpointRefs: () => Effect.void,
     };
@@ -174,7 +174,7 @@ describe("CheckpointDiffQueryLive", () => {
             cwd,
             ignoreWhitespace,
           });
-          return "diff patch";
+          return { diff: "diff patch", submoduleDiffs: [] };
         }),
       deleteCheckpointRefs: () => Effect.void,
     };
@@ -256,7 +256,7 @@ describe("CheckpointDiffQueryLive", () => {
       diffCheckpoints: ({ ignoreWhitespace }) =>
         Effect.sync(() => {
           diffCheckpointsCalls.push({ ignoreWhitespace });
-          return "diff patch";
+          return { diff: "diff patch", submoduleDiffs: [] };
         }),
       deleteCheckpointRefs: () => Effect.void,
     };
@@ -324,7 +324,7 @@ describe("CheckpointDiffQueryLive", () => {
           return true;
         }),
       restoreCheckpoint: () => Effect.succeed(true),
-      diffCheckpoints: () => Effect.succeed("diff patch"),
+      diffCheckpoints: () => Effect.succeed({ diff: "diff patch", submoduleDiffs: [] }),
       deleteCheckpointRefs: () => Effect.void,
     };
 
@@ -376,7 +376,7 @@ describe("CheckpointDiffQueryLive", () => {
       captureCheckpoint: () => Effect.void,
       hasCheckpointRef: () => Effect.succeed(true),
       restoreCheckpoint: () => Effect.succeed(true),
-      diffCheckpoints: () => Effect.succeed(""),
+      diffCheckpoints: () => Effect.succeed({ diff: "", submoduleDiffs: [] }),
       deleteCheckpointRefs: () => Effect.void,
     };
 

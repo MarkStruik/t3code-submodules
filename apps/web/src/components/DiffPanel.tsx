@@ -9,6 +9,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   Columns2Icon,
+  FolderGit2Icon,
   PilcrowIcon,
   Rows3Icon,
   TextWrapIcon,
@@ -193,6 +194,9 @@ export default function DiffPanel({ mode = "inline" }: DiffPanelProps) {
   const [collapsedDiffFileKeys, setCollapsedDiffFileKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const [collapsedSubmoduleKeys, setCollapsedSubmoduleKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const patchViewportRef = useRef<HTMLDivElement>(null);
   const turnStripRef = useRef<HTMLDivElement>(null);
   const previousDiffOpenRef = useRef(false);
@@ -309,6 +313,7 @@ export default function DiffPanel({ mode = "inline" }: DiffPanelProps) {
   const conversationCheckpointDiff = selectedTurn
     ? undefined
     : activeCheckpointDiffQuery.data?.diff;
+  const selectedSubmoduleDiffs = activeCheckpointDiffQuery.data?.submoduleDiffs ?? [];
   const isLoadingCheckpointDiff = activeCheckpointDiffQuery.isLoading;
   const checkpointDiffError =
     activeCheckpointDiffQuery.error instanceof Error
@@ -335,6 +340,17 @@ export default function DiffPanel({ mode = "inline" }: DiffPanelProps) {
       }),
     );
   }, [renderablePatch]);
+
+  const renderableSubmoduleDiffs = useMemo(() => {
+    if (selectedSubmoduleDiffs.length === 0) return [];
+    return selectedSubmoduleDiffs
+      .filter((sm) => sm.diff.trim().length > 0)
+      .map((sm) => {
+        const parsed = getRenderablePatch(sm.diff, `submodule:${sm.submodulePath}`);
+        return { submodulePath: sm.submodulePath, parsed };
+      })
+      .filter((sm) => sm.parsed !== null);
+  }, [selectedSubmoduleDiffs]);
 
   useEffect(() => {
     if (renderableFiles.length === 0) {
@@ -385,6 +401,18 @@ export default function DiffPanel({ mode = "inline" }: DiffPanelProps) {
         next.delete(fileKey);
       } else {
         next.add(fileKey);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleSubmoduleCollapsed = useCallback((submodulePath: string) => {
+    setCollapsedSubmoduleKeys((current) => {
+      const next = new Set(current);
+      if (next.has(submodulePath)) {
+        next.delete(submodulePath);
+      } else {
+        next.add(submodulePath);
       }
       return next;
     });
@@ -717,6 +745,91 @@ export default function DiffPanel({ mode = "inline" }: DiffPanelProps) {
                     </div>
                   );
                 })}
+                {renderableSubmoduleDiffs.map((sm) => {
+                  const collapsed = collapsedSubmoduleKeys.has(sm.submodulePath);
+                  return (
+                    <div
+                      key={`submodule:${sm.submodulePath}`}
+                      className="mb-2 rounded-md border border-border/60 first:mt-2 last:mb-0"
+                    >
+                      <button
+                        type="button"
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-t-md bg-muted/40 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60"
+                        onClick={() => toggleSubmoduleCollapsed(sm.submodulePath)}
+                        aria-expanded={!collapsed}
+                      >
+                        <span className="inline-flex shrink-0 items-center justify-center">
+                          {collapsed ? (
+                            <ChevronRightIcon className="size-3.5" />
+                          ) : (
+                            <ChevronDownIcon className="size-3.5" />
+                          )}
+                        </span>
+                        <FolderGit2Icon className="size-3.5 shrink-0 text-muted-foreground/70" />
+                        <span className="truncate">{sm.submodulePath}</span>
+                        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground/50">
+                          {sm.parsed?.kind === "files" ? `${sm.parsed.files.length} files` : ""}
+                        </span>
+                      </button>
+                      {!collapsed && sm.parsed?.kind === "files" && (
+                        <div className="border-t border-border/40 px-2 pb-2 pt-1">
+                          {sm.parsed.files.map((fileDiff) => {
+                            const filePath = resolveFileDiffPath(fileDiff);
+                            const fileKey = buildFileDiffRenderKey(fileDiff);
+                            const themedFileKey = `submodule:${sm.submodulePath}:${fileKey}:${resolvedTheme}`;
+                            const fileCollapsed = collapsedDiffFileKeys.has(fileKey);
+                            return (
+                              <div
+                                key={themedFileKey}
+                                data-diff-file-path={`${sm.submodulePath}/${filePath}`}
+                                className="diff-render-file group/diff-file mb-2 rounded-md first:mt-2 last:mb-0"
+                              >
+                                <FileDiff
+                                  fileDiff={fileDiff}
+                                  renderHeaderPrefix={() => (
+                                    <button
+                                      type="button"
+                                      className={cn(
+                                        "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 transition-colors hover:bg-foreground/10 focus-visible:outline-hidden",
+                                        getDiffCollapseIconClassName(fileDiff),
+                                      )}
+                                      aria-label={
+                                        fileCollapsed
+                                          ? `Expand ${filePath} in submodule ${sm.submodulePath}`
+                                          : `Collapse ${filePath} in submodule ${sm.submodulePath}`
+                                      }
+                                      aria-expanded={!fileCollapsed}
+                                      title={fileCollapsed ? "Expand diff" : "Collapse diff"}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        toggleDiffFileCollapsed(fileKey);
+                                      }}
+                                    >
+                                      {fileCollapsed ? (
+                                        <ChevronRightIcon className="size-4" />
+                                      ) : (
+                                        <ChevronDownIcon className="size-4" />
+                                      )}
+                                    </button>
+                                  )}
+                                  options={{
+                                    collapsed: fileCollapsed,
+                                    diffStyle: diffRenderMode === "split" ? "split" : "unified",
+                                    lineDiffType: "none",
+                                    overflow: diffWordWrap ? "wrap" : "scroll",
+                                    theme: resolveDiffThemeName(resolvedTheme),
+                                    themeType: resolvedTheme as DiffThemeType,
+                                    unsafeCSS: DIFF_PANEL_UNSAFE_CSS,
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </Virtualizer>
             ) : (
               <div className="h-full overflow-auto p-2">
@@ -733,6 +846,103 @@ export default function DiffPanel({ mode = "inline" }: DiffPanelProps) {
                     {renderablePatch.text}
                   </pre>
                 </div>
+                {renderableSubmoduleDiffs.length > 0 && (
+                  <div className="mt-4 space-y-2">
+                    <p className="px-2 text-[11px] font-medium text-muted-foreground/70">
+                      Submodules
+                    </p>
+                    {renderableSubmoduleDiffs.map((sm) => {
+                      const collapsed = collapsedSubmoduleKeys.has(sm.submodulePath);
+                      return (
+                        <div
+                          key={`submodule:${sm.submodulePath}`}
+                          className="rounded-md border border-border/60"
+                        >
+                          <button
+                            type="button"
+                            className="flex w-full cursor-pointer items-center gap-2 rounded-t-md bg-muted/40 px-3 py-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60"
+                            onClick={() => toggleSubmoduleCollapsed(sm.submodulePath)}
+                            aria-expanded={!collapsed}
+                          >
+                            <span className="inline-flex shrink-0 items-center justify-center">
+                              {collapsed ? (
+                                <ChevronRightIcon className="size-3.5" />
+                              ) : (
+                                <ChevronDownIcon className="size-3.5" />
+                              )}
+                            </span>
+                            <FolderGit2Icon className="size-3.5 shrink-0 text-muted-foreground/70" />
+                            <span className="truncate">{sm.submodulePath}</span>
+                          </button>
+                          {!collapsed && sm.parsed?.kind === "raw" && (
+                            <div className="border-t border-border/40 px-2 pb-2 pt-1">
+                              <p className="mb-1 px-2 text-[10px] text-muted-foreground/50">
+                                {sm.parsed.reason}
+                              </p>
+                              <pre className="max-h-[48vh] overflow-auto rounded-md border border-border/70 bg-background/70 p-3 font-mono text-[11px] leading-relaxed text-muted-foreground/90">
+                                {sm.parsed.text}
+                              </pre>
+                            </div>
+                          )}
+                          {!collapsed && sm.parsed?.kind === "files" && (
+                            <div className="border-t border-border/40 px-2 pb-2 pt-1">
+                              {sm.parsed.files.map((fileDiff) => {
+                                const fileKey = buildFileDiffRenderKey(fileDiff);
+                                const themedFileKey = `submodule:${sm.submodulePath}:${fileKey}:${resolvedTheme}`;
+                                const fileCollapsed = collapsedDiffFileKeys.has(fileKey);
+                                return (
+                                  <div
+                                    key={themedFileKey}
+                                    className="diff-render-file group/diff-file mb-2 rounded-md first:mt-2 last:mb-0"
+                                  >
+                                    <FileDiff
+                                      fileDiff={fileDiff}
+                                      renderHeaderPrefix={() => (
+                                        <button
+                                          type="button"
+                                          className={cn(
+                                            "inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 transition-colors hover:bg-foreground/10 focus-visible:outline-hidden",
+                                            getDiffCollapseIconClassName(fileDiff),
+                                          )}
+                                          aria-label={
+                                            fileCollapsed
+                                              ? `Expand ${resolveFileDiffPath(fileDiff)}`
+                                              : `Collapse ${resolveFileDiffPath(fileDiff)}`
+                                          }
+                                          aria-expanded={!fileCollapsed}
+                                          title={fileCollapsed ? "Expand diff" : "Collapse diff"}
+                                          onClick={(event) => {
+                                            event.stopPropagation();
+                                            toggleDiffFileCollapsed(fileKey);
+                                          }}
+                                        >
+                                          {fileCollapsed ? (
+                                            <ChevronRightIcon className="size-4" />
+                                          ) : (
+                                            <ChevronDownIcon className="size-4" />
+                                          )}
+                                        </button>
+                                      )}
+                                      options={{
+                                        collapsed: fileCollapsed,
+                                        diffStyle: diffRenderMode === "split" ? "split" : "unified",
+                                        lineDiffType: "none",
+                                        overflow: diffWordWrap ? "wrap" : "scroll",
+                                        theme: resolveDiffThemeName(resolvedTheme),
+                                        themeType: resolvedTheme as DiffThemeType,
+                                        unsafeCSS: DIFF_PANEL_UNSAFE_CSS,
+                                      }}
+                                    />
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>

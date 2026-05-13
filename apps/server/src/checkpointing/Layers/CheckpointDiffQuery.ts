@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 import { ProjectionSnapshotQuery } from "../../orchestration/Services/ProjectionSnapshotQuery.ts";
 import { CheckpointInvariantError, CheckpointUnavailableError } from "../Errors.ts";
 import { checkpointRefForThreadTurn } from "../Utils.ts";
-import { CheckpointStore } from "../Services/CheckpointStore.ts";
+import { CheckpointStore, type SubmoduleDiffEntry } from "../Services/CheckpointStore.ts";
 import {
   CheckpointDiffQuery,
   type CheckpointDiffQueryShape,
@@ -28,12 +28,14 @@ function buildTurnDiffResult(
     readonly toTurnCount: number;
   },
   diff: string,
+  submoduleDiffs: readonly SubmoduleDiffEntry[] = [],
 ): OrchestrationGetTurnDiffResultType {
   return {
     threadId: input.threadId,
     fromTurnCount: input.fromTurnCount,
     toTurnCount: input.toTurnCount,
     diff,
+    ...(submoduleDiffs.length > 0 ? { submoduleDiffs } : {}),
   };
 }
 
@@ -123,7 +125,7 @@ const make = Effect.gen(function* () {
         });
       }
 
-      const diff = yield* checkpointStore
+      const diffResult = yield* checkpointStore
         .diffCheckpoints({
           cwd: workspaceCwd,
           fromCheckpointRef,
@@ -133,7 +135,7 @@ const make = Effect.gen(function* () {
         })
         .pipe(Effect.withSpan("checkpoint.turnDiff.diffCheckpoints"));
 
-      const turnDiff = buildTurnDiffResult(input, diff);
+      const turnDiff = buildTurnDiffResult(input, diffResult.diff, diffResult.submoduleDiffs);
       if (!isTurnDiffResult(turnDiff)) {
         return yield* new CheckpointInvariantError({
           operation,
@@ -211,7 +213,7 @@ const make = Effect.gen(function* () {
       });
     }
 
-    const diff = yield* checkpointStore
+    const diffResult = yield* checkpointStore
       .diffCheckpoints({
         cwd: workspaceCwd,
         fromCheckpointRef: checkpointRefForThreadTurn(input.threadId, 0),
@@ -227,7 +229,8 @@ const make = Effect.gen(function* () {
         fromTurnCount: 0,
         toTurnCount: input.toTurnCount,
       },
-      diff,
+      diffResult.diff,
+      diffResult.submoduleDiffs,
     );
     if (!isTurnDiffResult(turnDiff)) {
       return yield* new CheckpointInvariantError({

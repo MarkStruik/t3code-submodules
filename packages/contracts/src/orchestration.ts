@@ -1129,10 +1129,17 @@ export const TurnCountRange = Schema.Struct({
   ),
 );
 
+export const SubmoduleDiff = Schema.Struct({
+  submodulePath: TrimmedNonEmptyString,
+  diff: Schema.String,
+});
+export type SubmoduleDiff = typeof SubmoduleDiff.Type;
+
 export const ThreadTurnDiff = TurnCountRange.mapFields(
   Struct.assign({
     threadId: ThreadId,
     diff: Schema.String,
+    submoduleDiffs: Schema.optional(Schema.Array(SubmoduleDiff)),
   }),
   { unsafePreserveChecks: true },
 );

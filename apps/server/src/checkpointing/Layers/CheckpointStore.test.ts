@@ -115,16 +115,16 @@ it.layer(TestLayer)("CheckpointStoreLive", (it) => {
           checkpointRef: toCheckpointRef,
         });
 
-        const diff = yield* checkpointStore.diffCheckpoints({
+        const diffResult = yield* checkpointStore.diffCheckpoints({
           cwd: tmp,
           fromCheckpointRef,
           toCheckpointRef,
           ignoreWhitespace: true,
         });
 
-        expect(diff).toContain("diff --git");
-        expect(diff).not.toContain("[truncated]");
-        expect(diff).toContain("+line 04999");
+        expect(diffResult.diff).toContain("diff --git");
+        expect(diffResult.diff).not.toContain("[truncated]");
+        expect(diffResult.diff).toContain("+line 04999");
       }),
     );
 
@@ -192,14 +192,14 @@ it.layer(TestLayer)("CheckpointStoreLive", (it) => {
           ignoreWhitespace: true,
         });
 
-        expect(normalDiff).toContain("diff --git");
-        expect(normalDiff).toContain("-      <h1>Title</h1>");
-        expect(normalDiff).toContain("+          <h1>Title</h1>");
-        expect(whitespaceIgnoredDiff).toContain("diff --git");
-        expect(whitespaceIgnoredDiff).toContain("+      {isReady ? (");
-        expect(whitespaceIgnoredDiff).toContain("+        <div>");
-        expect(whitespaceIgnoredDiff).not.toContain("-      <h1>Title</h1>");
-        expect(whitespaceIgnoredDiff).not.toContain("+          <h1>Title</h1>");
+        expect(normalDiff.diff).toContain("diff --git");
+        expect(normalDiff.diff).toContain("-      <h1>Title</h1>");
+        expect(normalDiff.diff).toContain("+          <h1>Title</h1>");
+        expect(whitespaceIgnoredDiff.diff).toContain("diff --git");
+        expect(whitespaceIgnoredDiff.diff).toContain("+      {isReady ? (");
+        expect(whitespaceIgnoredDiff.diff).toContain("+        <div>");
+        expect(whitespaceIgnoredDiff.diff).not.toContain("-      <h1>Title</h1>");
+        expect(whitespaceIgnoredDiff.diff).not.toContain("+          <h1>Title</h1>");
       }),
     );
   });

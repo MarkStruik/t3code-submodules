@@ -35,6 +35,16 @@ export interface DiffCheckpointsInput {
   readonly ignoreWhitespace: boolean;
 }
 
+export interface SubmoduleDiffEntry {
+  readonly submodulePath: string;
+  readonly diff: string;
+}
+
+export interface DiffCheckpointsResult {
+  readonly diff: string;
+  readonly submoduleDiffs: readonly SubmoduleDiffEntry[];
+}
+
 export interface DeleteCheckpointRefsInput {
   readonly cwd: string;
   readonly checkpointRefs: ReadonlyArray<CheckpointRef>;
@@ -81,7 +91,7 @@ export interface CheckpointStoreShape {
    */
   readonly diffCheckpoints: (
     input: DiffCheckpointsInput,
-  ) => Effect.Effect<string, CheckpointStoreError>;
+  ) => Effect.Effect<DiffCheckpointsResult, CheckpointStoreError>;
 
   /**
    * Delete the provided checkpoint refs.

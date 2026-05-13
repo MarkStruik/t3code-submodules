@@ -513,7 +513,7 @@ it.live("runs multi-turn file edits and persists checkpoint diffs", () =>
         fallbackFromToHead: false,
         ignoreWhitespace: false,
       });
-      assert.equal(incrementalDiff.includes("README.md"), true);
+      assert.equal(incrementalDiff.diff.includes("README.md"), true);
 
       const fullDiff = yield* harness.checkpointStore.diffCheckpoints({
         cwd: harness.workspaceDir,
@@ -522,7 +522,7 @@ it.live("runs multi-turn file edits and persists checkpoint diffs", () =>
         fallbackFromToHead: false,
         ignoreWhitespace: false,
       });
-      assert.equal(fullDiff.includes("README.md"), true);
+      assert.equal(fullDiff.diff.includes("README.md"), true);
 
       assert.equal(
         gitShowFileAtRef(

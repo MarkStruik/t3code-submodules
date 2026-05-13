@@ -780,7 +780,69 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         });
       }
 
-      return result.stdout;
+      const diff = result.stdout;
+      const submoduleDiffs: VcsDriver.VcsSubmoduleDiffEntry[] = [];
+
+      const diffLines = diff.split(/\r?\n/g);
+      let currentFilePath = "";
+      for (let i = 0; i < diffLines.length; i++) {
+        const line = diffLines[i];
+        if (line === undefined) continue;
+        const diffGitMatch = /^diff --git a\/(.+?) b\/\1$/.exec(line);
+        if (diffGitMatch) {
+          currentFilePath = diffGitMatch[1]!;
+          continue;
+        }
+        const oldSubprojectMatch = /^-Subproject commit (\S+)$/.exec(line);
+        if (!oldSubprojectMatch || !currentFilePath) continue;
+
+        const oldSha = oldSubprojectMatch[1]!;
+        const nextLine = diffLines[i + 1] ?? "";
+        const newSubprojectMatch = /^\+Subproject commit (\S+)$/.exec(nextLine);
+        if (!newSubprojectMatch) continue;
+        const newSha = newSubprojectMatch[1]!;
+
+        const submoduleDir = path.resolve(input.cwd, currentFilePath);
+        const submoduleRoot = yield* execute({
+          operation,
+          cwd: submoduleDir,
+          args: ["rev-parse", "--git-dir"],
+          allowNonZeroExit: true,
+          timeoutMs: 5_000,
+          maxOutputBytes: 4_096,
+        }).pipe(Effect.catch(() => Effect.succeed(null)));
+        if (!submoduleRoot || submoduleRoot.exitCode !== 0) continue;
+
+        const submoduleDiff = yield* execute({
+          operation,
+          cwd: submoduleDir,
+          args: [
+            "diff",
+            "--patch",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            ...(input.ignoreWhitespace ? ["--ignore-all-space"] : []),
+            `${oldSha}^{commit}`,
+            `${newSha}^{commit}`,
+          ],
+          allowNonZeroExit: true,
+          maxOutputBytes: CHECKPOINT_DIFF_MAX_OUTPUT_BYTES,
+        }).pipe(Effect.catch(() => Effect.succeed(null)));
+
+        if (
+          submoduleDiff &&
+          submoduleDiff.exitCode === 0 &&
+          submoduleDiff.stdout.trim().length > 0
+        ) {
+          submoduleDiffs.push({
+            submodulePath: currentFilePath,
+            diff: submoduleDiff.stdout,
+          });
+        }
+      }
+
+      return { diff, submoduleDiffs };
     }),
 
     deleteCheckpointRefs: Effect.fn("GitVcsDriver.checkpoints.deleteCheckpointRefs")(

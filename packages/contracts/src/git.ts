@@ -208,6 +208,7 @@ const VcsStatusLocalShape = {
         path: TrimmedNonEmptyStringSchema,
         insertions: NonNegativeInt,
         deletions: NonNegativeInt,
+        kind: Schema.optional(Schema.Literals(["file", "submodule"])),
       }),
     ),
     insertions: NonNegativeInt,

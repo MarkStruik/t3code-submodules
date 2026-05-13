@@ -114,13 +114,27 @@ function parseNumstatEntries(
   return entries;
 }
 
-function parsePorcelainPath(line: string): string | null {
+function parsePorcelainLineInfo(line: string): { path: string; isSubmodule: boolean } | null {
   if (line.startsWith("? ") || line.startsWith("! ")) {
     const simple = line.slice(2).trim();
-    return simple.length > 0 ? simple : null;
+    return simple.length > 0 ? { path: simple, isSubmodule: false } : null;
   }
 
   if (!(line.startsWith("1 ") || line.startsWith("2 ") || line.startsWith("u "))) {
+    return null;
+  }
+
+  if (line.startsWith("1 ")) {
+    const parts = line.slice(2).split(/\s+/);
+    const mH = parts[2];
+    const mI = parts[3];
+    const isSubmodule = mH === "160000" || mI === "160000";
+
+    const tabIndex = line.indexOf("\t");
+    const filePath = tabIndex >= 0 ? line.slice(tabIndex + 1).trim() : null;
+    if (filePath && filePath.length > 0) {
+      return { path: filePath, isSubmodule };
+    }
     return null;
   }
 
@@ -128,12 +142,12 @@ function parsePorcelainPath(line: string): string | null {
   if (tabIndex >= 0) {
     const fromTab = line.slice(tabIndex + 1);
     const [filePath] = fromTab.split("\t");
-    return filePath?.trim().length ? filePath.trim() : null;
+    if (filePath?.trim().length) {
+      return { path: filePath.trim(), isSubmodule: false };
+    }
   }
 
-  const parts = line.trim().split(/\s+/g);
-  const filePath = parts.at(-1) ?? "";
-  return filePath.length > 0 ? filePath : null;
+  return null;
 }
 
 function parseBranchLine(line: string): { name: string; current: boolean } | null {
@@ -1218,6 +1232,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     let aheadOfDefaultCount = 0;
     let hasWorkingTreeChanges = false;
     const changedFilesWithoutNumstat = new Set<string>();
+    const submodulePaths = new Set<string>();
 
     for (const line of statusStdout.split(/\r?\n/g)) {
       if (line.startsWith("# branch.head ")) {
@@ -1239,8 +1254,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       }
       if (line.trim().length > 0 && !line.startsWith("#")) {
         hasWorkingTreeChanges = true;
-        const pathValue = parsePorcelainPath(line);
-        if (pathValue) changedFilesWithoutNumstat.add(pathValue);
+        const lineInfo = parsePorcelainLineInfo(line);
+        if (lineInfo) {
+          changedFilesWithoutNumstat.add(lineInfo.path);
+          if (lineInfo.isSubmodule) {
+            submodulePaths.add(lineInfo.path);
+          }
+        }
       }
     }
 
@@ -1285,13 +1305,23 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       .map(([filePath, stat]) => {
         insertions += stat.insertions;
         deletions += stat.deletions;
-        return { path: filePath, insertions: stat.insertions, deletions: stat.deletions };
+        return {
+          path: filePath,
+          insertions: stat.insertions,
+          deletions: stat.deletions,
+          ...(submodulePaths.has(filePath) ? { kind: "submodule" as const } : {}),
+        };
       })
       .toSorted((a, b) => a.path.localeCompare(b.path));
 
     for (const filePath of changedFilesWithoutNumstat) {
       if (fileStatMap.has(filePath)) continue;
-      files.push({ path: filePath, insertions: 0, deletions: 0 });
+      files.push({
+        path: filePath,
+        insertions: 0,
+        deletions: 0,
+        ...(submodulePaths.has(filePath) ? { kind: "submodule" as const } : {}),
+      });
     }
     files.sort((a, b) => a.path.localeCompare(b.path));
 
